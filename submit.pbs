@@ -1,0 +1,65 @@
+#!/bin/bash
+#PBS -l walltime=24:0:0
+#PBS -l nodes=4:ppn=16
+#PBS -l mem=64G
+# check for more recent OpenFOAM modules with ’module avail OpenFOAM’
+# module purge -force
+#module swap cluster/accelgor
+module load OpenFOAM/5.0-20180606-foss-2023a
+source $FOAM_BASH
+source $WM_PROJECT_DIR/bin/tools/RunFunctions
+# purposely not specifying a particular version to use most recent mympirun
+module load vsc-mympirun
+# let mympirun pass down relevant environment variables to MPI processes
+export MYMPIRUN_VARIABLESPREFIX=WM_PROJECT,FOAM,MPI
+# set up working directory
+# (uncomment one line defining $WORKDIR below)
+# export WORKDIR=$VSC_SCRATCH/pier_scour # for small multi-node jobs
+#export WORKDIR=$VSC_SCRATCH_PHANPY/$PBS_JOBID # for large multi-node jobs
+#export WORKDIR=$VSC_SCRATCH_NODE/$PBS_JOBID # for single-node jobs
+# damBreak tutorial, see also https://cfd.direct/openfoam/user-guide/dambreak
+# cp -r /user/data/gent/430/vsc43039/pier_scour/* /scratch/gent/vo/000/gvo00069/vsc43039/pier_scour/
+cd /kyukon/scratch/gent/vo/000/gvo00069/vsc50073/Run3103R2_Scour
+
+
+# echo "working directory: $PWD"
+# pre-processing: generate mesh
+
+#cp constant/triSurface/blue.stl constant/triSurface/bed.stlb
+
+#rm constant/plane* -r
+#rm constant/dual* -r
+#rm constant/pier* -r
+#BlockMesh
+#echo "start blockMesh: $(date)"
+#blockMesh &> blockMesh.out
+#Run snappyHexMesh
+#snappyHexMesh -overwrite &> snappy.out
+#renumberMesh -overwrite &> renum.out
+#checkMesh &> checkmesh.out
+#pre-processing: decompose domain for parallel processing
+# echo "start decomposePar: $(date)"
+#decomposePar -force &> decomposePar.out
+# run OpenFOAM simulation in parallel
+# note:
+# * the -parallel option is strictly required to actually run in parallel!
+# without it, the simulation is run N times on a single core...
+# * mympirun will use all available cores in the job by default,
+# you need to make sure this matches the number of subdomains!
+#for i in {60..75..0.4}
+#    do
+#	    echo "start pisoFoam at: $(date) for timestep $i " >> run.out
+mympirun --output=ibScour.out ibScourMFnewFoam -parallel
+#	    sleep 30s
+#	    sed -i "s/endTime $((i+0.4))/endTime $((i+0.8))/g" system/controlDict
+#    done
+# post-processing: reassemble decomposed domain
+#echo "start reconstructPar: $(date)"
+reconstructPar &> reconstructPar.out
+# copy back results, i.e. all time step directories: 0, 0.05, ..., 1.0
+# export RESULTS_DIR=/data/gent/vo/000/gvo00069/vsc43039/results/$PBS_JOBID
+# cp -a *.out [0-9.]* $RESULTS_DIR
+# echo "results copied to $RESULTS_DIR at $(date)"
+# clean up working directory
+#cd $HOME
+#rm -rf /user/scratchdelcatty/gent/vo/000/gvo00069/vsc43039/idealBox
